@@ -23,10 +23,12 @@ Easily set up and manage automatic wallpaper changes with **swww** on Linux usin
 
 ## Features
 
-- ✨ Automatically starts `swww-daemon` on Hyprland startup
+- 🖥️ **Multi-compositor support:** Hyprland, Sway, KDE Plasma (Wayland), GNOME (Wayland), and X11 (feh/nitrogen)
+- 🔧 **Automatic installation:** Builds swww from source if not available in repos
+- ✨ Automatically starts `swww-daemon` on Wayland compositor startup (when supported)
 - 🔄 Automatic wallpaper rotation at configurable intervals
 - 🎲 Random wallpaper selection from your directory
-- 🎨 Smooth transition effects with customizable options
+- 🎨 Smooth transition effects with customizable options (compositor-dependent)
 - 🖥️ Optional per-monitor wallpaper support
 - 🚫 Smart non-repeating selection (no consecutive duplicates)
 - 📁 Support for multiple image formats: `png`, `jpg`, `jpeg`, `webp`, `avif`, `gif`, `pnm` (`ppm`/`pgm`), `tga`, `tiff`/`tif`, `bmp`, `farbfeld` (`ff`), `svg` (static only)
@@ -37,9 +39,22 @@ Easily set up and manage automatic wallpaper changes with **swww** on Linux usin
 
 ## Prerequisites
 
-**swww** must be installed on your system.
+### Automatic Installation
 
-### Installation by Distribution:
+The installer will automatically:
+- Detect your desktop environment/compositor
+- Skip `swww` installation on GNOME (uses `gsettings` instead)
+- Detect if `swww` is available in your distribution's repositories
+- If not available, build it from source (requires Rust/Cargo)
+- Install all necessary build dependencies
+
+**Note:** On GNOME, `swww` is not installed as GNOME uses its native `gsettings` API for wallpaper management. This saves disk space and installation time.
+
+### Manual Installation (Optional)
+
+If you prefer to install `swww` manually before running the installer:
+
+#### Installation by Distribution:
 
 <details>
 <summary><b>Arch Linux / Arch-based systems</b></summary>
@@ -80,6 +95,20 @@ sudo cp target/release/swww* /usr/local/bin/
 More info: [https://github.com/LGFae/swww](https://github.com/LGFae/swww)
 </details>
 
+### Compositor Support
+
+The script automatically detects your environment and uses the appropriate backend:
+
+| Environment | Backend | Transition Effects |
+|-------------|---------|-------------------|
+| **Hyprland** (Wayland) | swww | ✅ Full support |
+| **Sway** (Wayland) | swww | ✅ Full support |
+| **KDE Plasma** (Wayland) | swww / plasma-apply-wallpaperimage | ✅ Full support |
+| **GNOME** (Wayland) | gsettings | ❌ No transitions* |
+| **X11** (any DE) | feh / nitrogen | ❌ No transitions |
+
+**\*GNOME Limitation:** GNOME's `gsettings` API does not support transition effects. Wallpapers will change instantly without animations. This is a GNOME compositor limitation, not a script limitation.
+
 ---
 
 ## Installation
@@ -104,13 +133,15 @@ More info: [https://github.com/LGFae/swww](https://github.com/LGFae/swww)
 
 During installation, you'll be asked to configure:
 
-| Option | Choices | Default |
-|--------|---------|---------|
-| **Wallpaper change interval** | `10m` / `30m` / `1h` / `1d` | `1h` |
-| **Transition effect** | `simple` / `any` / `random` / `center` / `outer` / `left` / `right` / `top` / `bottom` | `any` |
-| **Wallpapers directory** | Any path | `~/Pictures/Wallpapers` |
-| **Per-output mode** (different wallpaper per monitor) | `y` / `N` | `N` |
-| **Use demo wallpapers** | `y` / `N` | - |
+| Option | Choices | Default | Availability |
+|--------|---------|---------|--------------|
+| **Wallpaper change interval** | `10m` / `30m` / `1h` / `1d` | `1h` | All systems |
+| **Transition effect** | `simple` / `any` / `random` / `center` / `outer` / `left` / `right` / `top` / `bottom` | `any` | Wayland (except GNOME) |
+| **Wallpapers directory** | Any path | `~/Pictures/Wallpapers` | All systems |
+| **Per-output mode** (different wallpaper per monitor) | `y` / `N` | `N` | Wayland (except GNOME) |
+| **Use demo wallpapers** | `y` / `N` | - | All systems |
+
+**Note:** On GNOME and X11 systems, transition effect and per-output options are not available as these environments don't support animated wallpaper transitions.
 
 **Best Practice:** Store wallpapers in a subdirectory of your home directory (e.g., `~/Pictures/Wallpapers`).
 
@@ -149,6 +180,8 @@ systemctl --user restart change_wallpaper.timer
 
 ### Change Transition Effect
 
+**Note:** This only applies to systems that support transitions (Hyprland, Sway, KDE Plasma). GNOME and X11 do not support transition effects.
+
 Edit the script:
 ```bash
 nano ~/.config/swww/swww.sh
@@ -159,7 +192,7 @@ Find and modify the line:
 EFFECT="any"
 ```
 
-**Available transitions:** `simple`, `any`, `random`, `center`, `outer`, `left`, `right`, `top`, `bottom`
+**Available transitions:** `simple`, `any`, `random`, `center`, `outer`, `left`, `right`, `top`, `bottom`, `fade`
 
 **Apply changes:**
 ```bash
@@ -169,6 +202,8 @@ systemctl --user restart change_wallpaper.timer
 ---
 
 ### Per-Output Mode (Multi-Monitor)
+
+**Note:** This feature is only available on systems using swww (Hyprland, Sway, KDE Plasma). Not available on GNOME or X11.
 
 To set different random wallpapers on each monitor:
 
@@ -248,12 +283,41 @@ systemctl --user start change_wallpaper.service
    ```bash
    systemctl --user status change_wallpaper.timer
    systemctl --user status change_wallpaper.service
+   # Only if using swww (not on GNOME):
    systemctl --user status swww.service
    ```
 
 3. **View logs:**
    ```bash
    journalctl --user -u change_wallpaper.service -f
+   ```
+
+### GNOME: No transition effects?
+
+This is expected behavior. GNOME's compositor does not support animated wallpaper transitions through `gsettings`. Wallpapers will change instantly. If you need transition effects, consider using:
+- Hyprland
+- Sway
+- KDE Plasma (Wayland)
+
+### swww daemon not starting?
+
+If you're on a wlroots-based compositor (Hyprland, Sway) and swww daemon fails:
+
+1. **Check compositor support:**
+   ```bash
+   echo $XDG_CURRENT_DESKTOP
+   echo $WAYLAND_DISPLAY
+   ```
+
+2. **Manually test swww:**
+   ```bash
+   swww-daemon &
+   swww query
+   ```
+
+3. **Check logs:**
+   ```bash
+   journalctl --user -u swww.service -n 50
    ```
 
 ### Running on system startup
